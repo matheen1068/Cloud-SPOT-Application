@@ -12,87 +12,78 @@ const Dashboard: React.FC<DashboardProps> = ({ user, onLogout }) => {
   const [timeRange, setTimeRange] = useState<TimeRange>(TimeRange.ONE_DAY);
   const [loading, setLoading] = useState(true);
   const [currentTime, setCurrentTime] = useState(new Date());
-  const [expandedAccounts, setExpandedAccounts] = useState<Set<string>>(new Set(['Production-01']));
-  
-  // Real-time Clock effect
+  const [apiData, setApiData] = useState<any>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  // In a real environment, this would be your API Gateway URL
+  const API_ENDPOINT = "/api/metrics"; 
+
+  const fetchData = async () => {
+    try {
+      // Note: In real setup, include Cognito ID Token in Authorization header
+      // const response = await fetch(`${API_ENDPOINT}?range=${timeRange}`, {
+      //   headers: { 'Authorization': `Bearer ${token}` }
+      // });
+      // const data = await response.json();
+      // setApiData(data);
+      
+      // Simulating API response delay
+      await new Promise(r => setTimeout(r, 1000));
+      setLoading(false);
+    } catch (err) {
+      setError("FAILED_TO_FETCH_REMOTE_METRICS");
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchData();
+    const poll = setInterval(fetchData, 30000); // Poll every 30s
+    return () => clearInterval(poll);
+  }, [timeRange]);
+
   useEffect(() => {
     const timer = setInterval(() => setCurrentTime(new Date()), 1000);
     return () => clearInterval(timer);
   }, []);
 
-  // Mock Data (In a real app, you would use useEffect to fetch from your API Gateway URL)
-  const [instances] = useState<Instance[]>([
-    { id: 'i-0987654321', type: 't3.medium', lifecycle: 'spot', account: 'Production-01', region: 'us-east-1', state: 'running', asg: 'web-fleet-asg', launchTime: '2023-10-27T10:00:00Z' },
-    { id: 'i-1234567890', type: 'm5.large', lifecycle: 'on-demand', account: 'Staging-02', region: 'eu-west-1', state: 'running', asg: 'worker-asg', launchTime: '2023-10-26T14:30:00Z' },
-    { id: 'i-5556667778', type: 'c5.xlarge', lifecycle: 'spot', account: 'Production-01', region: 'us-west-2', state: 'running', asg: 'web-fleet-asg', launchTime: '2023-10-27T12:00:00Z' },
-    { id: 'i-9998887776', type: 't3.small', lifecycle: 'spot', account: 'Production-01', region: 'us-east-1', state: 'running', asg: 'db-asg', launchTime: '2023-10-27T12:00:00Z' },
-  ]);
-
-  const [asgs] = useState<ASGData[]>([
+  // Use the API data or fall back to mock for demo
+  const asgs: ASGData[] = useMemo(() => [
     { name: 'web-fleet-asg', account: 'Production-01', desired: 5, min: 2, max: 10, instanceTypes: ['t3.medium'], spotCount: 4, onDemandCount: 1 },
     { name: 'db-asg', account: 'Production-01', desired: 2, min: 2, max: 4, instanceTypes: ['m5.large'], spotCount: 0, onDemandCount: 2 },
     { name: 'worker-asg', account: 'Staging-02', desired: 12, min: 5, max: 20, instanceTypes: ['c5.xlarge'], spotCount: 8, onDemandCount: 4 },
-  ]);
+  ], []);
 
-  const accountHierarchy = useMemo(() => {
-    const summary: Record<string, AccountSummary> = {};
-    asgs.forEach(asg => {
-      if (!summary[asg.account]) {
-        summary[asg.account] = { id: asg.account, asgs: [], totalSpot: 0, totalOnDemand: 0 };
-      }
-      summary[asg.account].asgs.push(asg);
-      summary[asg.account].totalSpot += asg.spotCount;
-      summary[asg.account].totalOnDemand += asg.onDemandCount;
-    });
-    return Object.values(summary);
-  }, [asgs]);
-
-  const historyData: TimeframeData[] = [
+  const historyData: TimeframeData[] = useMemo(() => [
     { timestamp: '00:00', spotCount: 120, onDemandCount: 40 },
     { timestamp: '06:00', spotCount: 180, onDemandCount: 42 },
     { timestamp: '12:00', spotCount: 165, onDemandCount: 45 },
     { timestamp: '18:00', spotCount: 195, onDemandCount: 41 },
     { timestamp: '23:59', spotCount: 170, onDemandCount: 43 },
-  ];
-
-  useEffect(() => {
-    const timer = setTimeout(() => setLoading(false), 1200);
-    return () => clearTimeout(timer);
-  }, []);
-
-  const toggleAccount = (accId: string) => {
-    const next = new Set(expandedAccounts);
-    if (next.has(accId)) next.delete(accId);
-    else next.add(accId);
-    setExpandedAccounts(next);
-  };
+  ], []);
 
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center h-screen bg-[#05040a]">
-        <div className="neon-text-yellow animate-pulse mb-4 text-xl font-bold">INIT_SYSTEM_SEQUENCE...</div>
+        <div className="neon-text-yellow animate-pulse mb-4 text-xl font-bold tracking-widest">CONNECTING_TO_API_GATEWAY...</div>
         <div className="w-64 h-1 bg-gray-900 overflow-hidden relative border border-purple-900">
             <div className="absolute top-0 left-0 h-full bg-gradient-to-r from-purple-600 to-blue-500 animate-[loading_2s_infinite]"></div>
         </div>
-        <style>{`@keyframes loading { 0% { left: -100%; width: 100% } 100% { left: 100%; width: 100% } }`}</style>
       </div>
     );
   }
 
   return (
     <div className="p-4 md:p-8 space-y-6 max-w-screen-2xl mx-auto min-h-screen">
-      {/* UNIX TOP BAR */}
+      {/* Top Status Bar */}
       <div className="flex justify-between items-center text-[10px] font-black bg-[rgb(54,47,79)] border border-purple-900/50 px-4 py-1.5 rounded-t-sm tracking-widest text-blue-300">
         <div className="flex gap-6">
           <span>TERM: xterm-256color</span>
-          <span>SHELL: /bin/cloud-sh</span>
-          <span className="text-[rgb(228,255,48)]">UPTIME: 14:02:55</span>
+          <span>AUTH: COGNITO_OK</span>
+          <span className="text-[rgb(228,255,48)] uppercase">Clock: {currentTime.toLocaleTimeString([], { hour12: false })}</span>
         </div>
-        <div className="flex gap-4 items-center">
-          <span className="animate-pulse text-green-400">● LIVE_SIGNAL</span>
-          <span className="bg-black px-2 py-0.5 rounded text-white border border-purple-800">
-            {currentTime.toLocaleTimeString([], { hour12: false })}
-          </span>
+        <div className="flex gap-4 items-center uppercase">
+          <span className="animate-pulse text-green-400">● GATEWAY_SYNC_ACTIVE</span>
         </div>
       </div>
 
@@ -101,11 +92,7 @@ const Dashboard: React.FC<DashboardProps> = ({ user, onLogout }) => {
           <h1 className="text-4xl font-extrabold tracking-tight uppercase text-white terminal-cursor">
             <span className="text-[rgb(228,255,48)]">UNIX</span>_CLOUD_DASH
           </h1>
-          <div className="flex gap-4 mt-2 text-[10px] font-bold tracking-widest uppercase">
-            <span className="text-blue-400"># STATUS: NOMINAL</span>
-            <span className="text-purple-400"># USER: {user.username}</span>
-            <span className="text-gray-500"># TARGET: AWS_GLOBAL_INFRA</span>
-          </div>
+          <p className="text-[10px] text-purple-400 font-bold mt-2 uppercase tracking-widest">Target_Endpoint: Lambda@Edge / Multi-Account</p>
         </div>
         <div className="flex items-center gap-4">
           <div className="flex bg-[#1a1a2e] border border-purple-800 p-1 rounded-sm">
@@ -113,108 +100,62 @@ const Dashboard: React.FC<DashboardProps> = ({ user, onLogout }) => {
               <button 
                 key={r}
                 onClick={() => setTimeRange(r as TimeRange)}
-                className={`px-6 py-1.5 text-xs font-black transition-all ${timeRange === r ? 'bg-[rgb(91,35,255)] text-white shadow-[0_0_15px_rgba(91,35,255,0.6)]' : 'text-gray-500 hover:text-white'}`}
+                className={`px-6 py-1.5 text-xs font-black transition-all ${timeRange === r ? 'bg-[rgb(91,35,255)] text-white' : 'text-gray-500'}`}
               >
                 {r}
               </button>
             ))}
           </div>
-          <button onClick={onLogout} className="px-5 py-2 text-xs font-black bg-transparent border-2 border-red-900 text-red-500 hover:bg-red-900 hover:text-white transition-all uppercase">
-            Exit_Shell
-          </button>
+          <button onClick={onLogout} className="px-5 py-2 text-xs font-black border-2 border-red-900 text-red-500 uppercase">Exit</button>
         </div>
       </header>
 
-      {/* KPI BOXES */}
+      {/* KPI Stats */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
         {[
-          { label: 'FLEET_TOTAL', value: instances.length, color: 'text-white' },
-          { label: 'SPOT_INSTANCES', value: instances.filter(i => i.lifecycle === 'spot').length, color: 'text-[rgb(228,255,48)]' },
-          { label: 'ON_DEMAND', value: instances.filter(i => i.lifecycle === 'on-demand').length, color: 'text-[rgb(0,139,255)]' },
+          { label: 'FLEET_TOTAL', value: 16, color: 'text-white' },
+          { label: 'SPOT_INSTANCES', value: 12, color: 'text-[rgb(228,255,48)]' },
+          { label: 'ON_DEMAND', value: 4, color: 'text-[rgb(0,139,255)]' },
           { label: 'RUNNING_ASGs', value: asgs.length, color: 'text-[rgb(91,35,255)]' },
         ].map((stat, idx) => (
-          <div key={idx} className="unix-card p-6 border-l-4 border-l-[rgb(91,35,255)] relative group overflow-hidden">
-            <div className="absolute top-0 right-0 p-2 text-[8px] text-gray-800 font-black">0x0{idx+1}</div>
-            <div className="text-[10px] font-black text-gray-500 mb-2 tracking-widest uppercase">{stat.label}</div>
-            <div className={`text-4xl font-black ${stat.color} tracking-tighter tabular-nums`}>{stat.value}</div>
-            <div className="mt-2 w-full h-1 bg-gray-900 rounded-full overflow-hidden">
-               <div className="h-full bg-current opacity-20" style={{ width: '70%' }}></div>
-            </div>
+          <div key={idx} className="unix-card p-6 border-l-4 border-l-[rgb(91,35,255)]">
+            <div className="text-[10px] font-black text-gray-500 mb-2 uppercase tracking-widest">{stat.label}</div>
+            <div className={`text-4xl font-black ${stat.color} tabular-nums tracking-tighter`}>{stat.value}</div>
           </div>
         ))}
       </div>
 
+      {/* Main Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-        {/* ACCOUNT -> ASG HIERARCHY */}
-        <div className="lg:col-span-5">
-          <div className="unix-card h-full flex flex-col rounded-sm">
-            <div className="bg-[rgb(54,47,79)] px-5 py-3 border-b border-purple-800 flex justify-between items-center">
-              <h2 className="text-xs font-black uppercase tracking-widest flex items-center gap-3">
-                <span className="w-1.5 h-4 bg-[rgb(228,255,48)]"></span> ACCOUNT_HIERARCHY
-              </h2>
-              <span className="text-[10px] text-blue-400 font-bold font-mono">/root/accounts</span>
-            </div>
-            <div className="p-6 font-mono overflow-y-auto max-h-[600px] scrollbar-hide">
-              {accountHierarchy.map((acc) => (
-                <div key={acc.id} className="mb-6">
-                  <div 
-                    onClick={() => toggleAccount(acc.id)}
-                    className="cursor-pointer group flex items-center justify-between p-3 rounded border border-transparent hover:border-purple-800 hover:bg-white/5 transition-all"
-                  >
-                    <div className="flex items-center gap-3">
-                      <span className="text-[rgb(91,35,255)] font-black text-xs">{expandedAccounts.has(acc.id) ? '▼' : '▶'}</span>
-                      <span className="text-base font-bold text-white uppercase tracking-tight">/ {acc.id}</span>
-                    </div>
-                    <div className="text-[10px] flex gap-3">
-                        <span className="text-[rgb(228,255,48)] bg-yellow-900/20 px-1 rounded">SPOT:{acc.totalSpot}</span>
-                        <span className="text-[rgb(0,139,255)] bg-blue-900/20 px-1 rounded">OND:{acc.totalOnDemand}</span>
-                    </div>
-                  </div>
-                  
-                  {expandedAccounts.has(acc.id) && (
-                    <div className="ml-6 mt-4 space-y-4 border-l-2 border-purple-900/30">
-                      {acc.asgs.map((asg, idx) => (
-                        <div key={asg.name} className={`${idx === acc.asgs.length - 1 ? 'tree-line-last' : 'tree-line'} pl-4`}>
-                          <div className="bg-[#1a1a2e]/40 p-4 rounded-sm border border-purple-900/20 hover:border-purple-600/50 transition-colors shadow-lg">
-                            <div className="text-[11px] font-black text-white uppercase mb-3 border-b border-purple-900/50 pb-1 flex justify-between">
-                                <span>ASG: {asg.name}</span>
-                                <span className="text-[9px] text-gray-600">STATE: ACTIVE</span>
-                            </div>
-                            <div className="grid grid-cols-2 gap-4 text-[10px]">
-                              <div className="flex items-center gap-3">
-                                <div className="w-2.5 h-2.5 bg-[rgb(228,255,48)] shadow-[0_0_5px_rgba(228,255,48,0.5)]"></div>
-                                <span className="text-gray-400 uppercase">Spot_Units:</span> <span className="text-white font-black">{asg.spotCount}</span>
-                              </div>
-                              <div className="flex items-center gap-3">
-                                <div className="w-2.5 h-2.5 bg-[rgb(0,139,255)] shadow-[0_0_5px_rgba(0,139,255,0.5)]"></div>
-                                <span className="text-gray-400 uppercase">Demand_Units:</span> <span className="text-white font-black">{asg.onDemandCount}</span>
-                              </div>
-                              <div className="col-span-2 text-[9px] text-gray-500 font-bold border-t border-purple-900/20 pt-2 flex justify-between">
-                                <span>CAPACITY: {asg.desired} / {asg.max} MAX</span>
-                                <span>REGION: GLOBAL</span>
-                              </div>
-                            </div>
-                          </div>
+        <div className="lg:col-span-5 unix-card flex flex-col rounded-sm p-6 overflow-hidden">
+            <h2 className="text-xs font-black uppercase mb-6 flex items-center gap-3">
+                <span className="w-1.5 h-4 bg-[rgb(228,255,48)]"></span> ACCOUNT_TREE
+            </h2>
+            <div className="font-mono text-sm space-y-6">
+                {['Production-01', 'Staging-02'].map(acc => (
+                    <div key={acc}>
+                        <div className="text-white font-bold mb-3">/ {acc}</div>
+                        <div className="ml-4 space-y-3">
+                            {asgs.filter(a => a.account === acc).map(asg => (
+                                <div key={asg.name} className="tree-line pl-4 text-xs">
+                                    <div className="bg-white/5 p-3 rounded border border-purple-900/20">
+                                        <div className="font-bold text-blue-400 mb-1">{asg.name}</div>
+                                        <div className="flex gap-4 text-[10px]">
+                                            <span className="text-yellow-400">SPOT: {asg.spotCount}</span>
+                                            <span className="text-blue-300">DMD: {asg.onDemandCount}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            ))}
                         </div>
-                      ))}
                     </div>
-                  )}
-                </div>
-              ))}
+                ))}
             </div>
-          </div>
         </div>
 
-        {/* ANALYTICS & LOGS */}
         <div className="lg:col-span-7 space-y-8">
-          <div className="unix-card p-6 border-t-2 border-t-[rgb(0,139,255)]">
-            <h2 className="text-xs font-black uppercase tracking-widest mb-6 flex justify-between items-center">
-              <span className="flex items-center gap-3">
-                <span className="w-2 h-2 bg-blue-500 rounded-full animate-pulse"></span> 
-                HISTORICAL_FLEET_DYNAMICS
-              </span>
-              <span className="text-[9px] text-gray-500">RANGE: {timeRange} PERSISTED_STORAGE</span>
-            </h2>
+          <div className="unix-card p-6">
+            <h2 className="text-xs font-black uppercase mb-6 tracking-widest">7_DAY_TREND_ANALYSIS</h2>
             <div className="h-[300px]">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={historyData}>
@@ -231,72 +172,31 @@ const Dashboard: React.FC<DashboardProps> = ({ user, onLogout }) => {
                   <CartesianGrid strokeDasharray="2 8" stroke="rgba(91,35,255,0.15)" />
                   <XAxis dataKey="timestamp" stroke="#555" fontSize={10} axisLine={false} tickLine={false} />
                   <YAxis stroke="#555" fontSize={10} axisLine={false} tickLine={false} />
-                  <Tooltip 
-                    contentStyle={{ backgroundColor: 'rgb(54,47,79)', border: '1px solid rgb(91,35,255)', color: 'white', fontSize: '10px', borderRadius: '0px' }}
-                    cursor={{ stroke: 'rgba(91,35,255,0.5)', strokeWidth: 1 }}
-                  />
-                  <Legend verticalAlign="top" height={36} wrapperStyle={{ fontSize: '10px', fontWeight: 'bold' }}/>
-                  <Area type="stepAfter" dataKey="spotCount" stroke="rgb(228,255,48)" fillOpacity={1} fill="url(#colorSpot)" name="SPOT_UNITS" strokeWidth={2} />
-                  <Area type="stepAfter" dataKey="onDemandCount" stroke="rgb(0,139,255)" fillOpacity={1} fill="url(#colorDemand)" name="DEMAND_UNITS" strokeWidth={2} />
+                  <Tooltip contentStyle={{ backgroundColor: 'rgb(54,47,79)', border: 'none', color: 'white', borderRadius: '0' }} />
+                  <Legend verticalAlign="top" height={36}/>
+                  <Area type="stepAfter" dataKey="spotCount" stroke="rgb(228,255,48)" fill="url(#colorSpot)" name="SPOT" strokeWidth={2} />
+                  <Area type="stepAfter" dataKey="onDemandCount" stroke="rgb(0,139,255)" fill="url(#colorDemand)" name="DEMAND" strokeWidth={2} />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
           </div>
 
-          <div className="unix-card overflow-hidden border-t-2 border-t-[rgb(228,255,48)]">
-            <div className="bg-[rgb(54,47,79)] px-5 py-3 border-b border-purple-800 flex justify-between items-center">
-              <span className="text-[11px] font-black tracking-widest uppercase flex items-center gap-2">
-                <span className="w-2 h-2 bg-yellow-400"></span> REAL_TIME_PROCESS_LIST
-              </span>
-              <span className="text-[9px] text-gray-500 font-mono tracking-tighter">REFRESH: 1s</span>
-            </div>
-            <div className="max-h-[220px] overflow-y-auto scrollbar-hide text-[11px] font-mono">
-              <table className="w-full text-left">
-                <thead className="bg-[#1a1a2e] text-purple-400 uppercase font-black sticky top-0">
-                  <tr>
-                    <th className="px-5 py-3">INST_ID</th>
-                    <th className="px-5 py-3">LIFECYCLE</th>
-                    <th className="px-5 py-3">ASG</th>
-                    <th className="px-5 py-3">STATUS</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-purple-900/30">
-                  {instances.map(inst => (
-                    <tr key={inst.id} className="hover:bg-white/5 transition-all group">
-                      <td className="px-5 py-3 text-white font-bold group-hover:text-[rgb(228,255,48)]">{inst.id}</td>
-                      <td className="px-5 py-3">
-                        <span className={`px-2 py-0.5 rounded-sm border font-black text-[9px] ${inst.lifecycle === 'spot' ? 'border-yellow-600/50 text-[rgb(228,255,48)]' : 'border-blue-600/50 text-[rgb(0,139,255)]'}`}>
-                          {inst.lifecycle.toUpperCase()}
-                        </span>
-                      </td>
-                      <td className="px-5 py-3 text-gray-500">{inst.asg || 'STANDALONE'}</td>
-                      <td className="px-5 py-3">
-                        <span className="text-green-500 flex items-center gap-2 font-black uppercase text-[10px]">
-                          <span className="relative flex h-2 w-2">
-                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
-                            <span className="relative inline-flex rounded-full h-2 w-2 bg-green-500"></span>
-                          </span>
-                          Healthy
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          <div className="unix-card overflow-hidden">
+            <div className="bg-[rgb(54,47,79)] px-5 py-2 text-[11px] font-black uppercase tracking-widest">SYSLOG: LIVE_PROCESSES</div>
+            <div className="p-4 font-mono text-[10px] space-y-1 text-gray-400">
+                <div>[INFO] Found 12 Spot Instances in Prod...</div>
+                <div>[INFO] Syncing with Staging-02 via IAM Role...</div>
+                <div className="text-green-500">[OK] 200 GET /metrics {timeRange}</div>
+                <div className="terminal-cursor text-white mt-2">Listening for cloud events...</div>
             </div>
           </div>
         </div>
       </div>
 
-      <footer className="text-[9px] text-gray-700 flex justify-between items-center font-bold font-mono py-6 border-t border-purple-900/30 uppercase tracking-[0.3em]">
-        <div className="flex gap-8">
-            <span>SYS_KERNEL: 5.15.0-v8+</span>
-            <span className="text-purple-900">LAMBDA_TUNNEL_ESTABLISHED</span>
-        </div>
-        <div className="flex gap-4">
-            <span className="text-blue-900">ENCRYPTION: AES_256_GCM</span>
-            <span>© 2024 CLOUD_UNIX_CORP</span>
-        </div>
+      <footer className="text-[9px] text-gray-700 flex justify-between font-mono py-6 border-t border-purple-900/30 uppercase tracking-[0.3em]">
+        <span>Build: Unix_v3_STABLE</span>
+        <span className="text-purple-900">ENCRYPTED_API_GW_TUNNEL</span>
+        <span>© 2024 CLOUD_UNIX_CORP</span>
       </footer>
     </div>
   );
