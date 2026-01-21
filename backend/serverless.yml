@@ -1,0 +1,54 @@
+
+service: cloud-unix-dashboard-api
+
+provider:
+  name: aws
+  runtime: python3.9
+  region: us-east-1
+  stage: prod
+  environment:
+    DYNAMODB_TABLE: ${self:service}-history-${self:provider.stage}
+  httpApi:
+    cors: true
+
+functions:
+  getDashboardMetrics:
+    handler: lambda_handler.lambda_handler
+    events:
+      - httpApi:
+          path: /metrics
+          method: get
+    iamRoleStatements:
+      - Effect: "Allow"
+        Action:
+          - "ec2:DescribeInstances"
+          - "autoscaling:DescribeAutoScalingGroups"
+          - "dynamodb:PutItem"
+          - "dynamodb:Query"
+        Resource: 
+          - "*"
+          - !GetAtt MetricsTable.Arn
+
+resources:
+  Resources:
+    MetricsTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.DYNAMODB_TABLE}
+        AttributeDefinitions:
+          - AttributeName: PK
+            AttributeType: S
+          - AttributeName: SK
+            AttributeType: S
+        KeySchema:
+          - AttributeName: PK
+            KeyType: HASH
+          - AttributeName: SK
+            KeyType: RANGE
+        BillingMode: PAY_PER_REQUEST
+        TimeToLiveSpecification:
+          AttributeName: ttl
+          Enabled: true
+
+plugins:
+  - serverless-iam-roles-per-function

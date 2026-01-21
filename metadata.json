@@ -1,0 +1,5 @@
+{
+  "name": "CloudSpot-Application",
+  "description": "A high-performance Unix-styled cloud resource monitoring dashboard for Spot instances, On-Demand instances, and Auto Scaling Groups across multiple accounts.",
+  "requestFramePermissions": []
+}
